@@ -10,6 +10,11 @@ import {
 import { getLLMProviders } from '../api/client'
 import type { QAMessage } from '../api/types'
 import Icons from './ui/Icons'
+import {
+    loadPreferredLLMModelId,
+    resolvePreferredLLMModelId,
+    savePreferredLLMModelId,
+} from '../utils/preferredLLMModel'
 
 const API_BASE = '/api'
 
@@ -26,7 +31,7 @@ export default function QAPanel({ sourceId, onSeek }: QAPanelProps) {
     const [streamingText, setStreamingText] = useState('')
     const [streamingModel, setStreamingModel] = useState('')
     const [isStreaming, setIsStreaming] = useState(false)
-    const [selectedModelId, setSelectedModelId] = useState<number | undefined>(undefined)
+    const [selectedModelId, setSelectedModelId] = useState<number | ''>('')
     const [showConvList, setShowConvList] = useState(false)
     const messagesEndRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -51,6 +56,19 @@ export default function QAPanel({ sourceId, onSeek }: QAPanelProps) {
         queryKey: ['llm-providers'],
         queryFn: getLLMProviders,
     })
+
+    useEffect(() => {
+        if (providers.length === 0) return
+
+        const storedModelId = loadPreferredLLMModelId(localStorage)
+        const resolution = resolvePreferredLLMModelId(providers, storedModelId)
+
+        if (resolution.shouldClearStoredPreference) {
+            savePreferredLLMModelId(localStorage, '')
+        }
+
+        setSelectedModelId(prev => prev === resolution.selectedModelId ? prev : resolution.selectedModelId)
+    }, [providers])
 
     // Auto-select first conversation or create one
     useEffect(() => {
@@ -199,7 +217,7 @@ export default function QAPanel({ sourceId, onSeek }: QAPanelProps) {
         queryClient.setQueryData<QAMessage[]>(['qa-messages', convId], prev => [...(prev || []), optimisticMsg])
 
         try {
-            const { task_id } = await askQuestion(convId, question, selectedModelId)
+            const { task_id } = await askQuestion(convId, question, selectedModelId || undefined)
             observeStream(task_id)
         } catch (err) {
             refetchMessages()
@@ -233,6 +251,12 @@ export default function QAPanel({ sourceId, onSeek }: QAPanelProps) {
             e.preventDefault()
             handleSend()
         }
+    }
+
+    const handleModelChange = (value: string) => {
+        const nextModelId: number | '' = value ? Number(value) : ''
+        setSelectedModelId(nextModelId)
+        savePreferredLLMModelId(localStorage, nextModelId)
     }
 
     const allModels = providers.flatMap(p => p.models.map(m => ({ ...m, providerName: p.name })))
@@ -383,12 +407,12 @@ export default function QAPanel({ sourceId, onSeek }: QAPanelProps) {
                 {/* Model selector */}
                 <div className="flex items-center gap-2 mb-2">
                     <select
-                        value={selectedModelId ?? ''}
-                        onChange={e => setSelectedModelId(e.target.value ? Number(e.target.value) : undefined)}
+                        value={selectedModelId}
+                        onChange={e => handleModelChange(e.target.value)}
                         className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--color-card-muted)] border border-[var(--color-border)] text-[var(--color-text-muted)] outline-none"
                     >
                         <option value="">{activeModel ? `${activeModel.model_name} (${t('common.default', '默认')})` : t('detail.qa.selectModel', '选择模型')}</option>
-                        {allModels.filter(m => !m.is_active).map(m => (
+                        {allModels.map(m => (
                             <option key={m.id} value={m.id}>{m.model_name} ({m.providerName})</option>
                         ))}
                     </select>
