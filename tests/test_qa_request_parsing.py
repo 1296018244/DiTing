@@ -4,6 +4,7 @@ import io
 
 import pytest
 from fastapi import HTTPException, UploadFile
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.datastructures import FormData, Headers
 from starlette.requests import Request
 
@@ -53,6 +54,25 @@ def test_parse_ask_request_accepts_multiple_images():
     assert ask_request.question == "compare these"
     assert len(image_payloads) == 2
     assert all(payload["mime_type"] == "image/png" for payload in image_payloads)
+
+
+def test_parse_ask_request_accepts_starlette_upload_file_instances():
+    request = _request_with_form(FormData([
+        ("conversation_id", "123"),
+        ("question", "compare these"),
+        ("images", StarletteUploadFile(
+            file=io.BytesIO(PNG_1X1),
+            filename="a.png",
+            headers=Headers({"content-type": "image/png"}),
+        )),
+    ]))
+
+    ask_request, image_payloads = asyncio.run(_parse_ask_request(request))
+
+    assert ask_request.conversation_id == 123
+    assert ask_request.question == "compare these"
+    assert len(image_payloads) == 1
+    assert image_payloads[0]["mime_type"] == "image/png"
 
 
 def test_parse_ask_request_rejects_more_than_four_images():

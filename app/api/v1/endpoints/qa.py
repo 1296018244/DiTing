@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, UploadFile
 from pydantic import BaseModel
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.responses import StreamingResponse
 
 from app.core.config import settings
@@ -255,7 +256,7 @@ async def _parse_ask_request(request: Request) -> tuple[AskRequest, list[dict]]:
         llm_model_id = int(llm_model_id_raw) if llm_model_id_raw not in (None, "") else None
         uploads = []
         for field_name in (IMAGE_FIELD_NAME, LEGACY_IMAGE_FIELD_NAME):
-            uploads.extend(item for item in form.getlist(field_name) if isinstance(item, UploadFile))
+            uploads.extend(item for item in form.getlist(field_name) if isinstance(item, StarletteUploadFile))
 
         if len(uploads) > MAX_IMAGES_PER_QA_TURN:
             raise HTTPException(400, f"A maximum of {MAX_IMAGES_PER_QA_TURN} images is allowed.")
